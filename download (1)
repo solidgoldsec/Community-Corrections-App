@@ -1,0 +1,390 @@
+/**
+ * PassRequestModal - Comprehensive Pass Request Form with Instant Admin Checks
+ */
+
+import React, { useState } from 'react';
+import {
+  X,
+  Send,
+  Upload,
+  FileCheck2,
+  Clock,
+  MapPin,
+  Bus,
+  AlertTriangle,
+  CheckCircle2,
+  Paperclip,
+  Sparkles,
+  Info
+} from 'lucide-react';
+import { store } from '../../services/store';
+import { ActivityCategory, SupportingDocument } from '../../types';
+
+interface Props {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+export const PassRequestModal: React.FC<Props> = ({ isOpen, onClose }) => {
+  if (!isOpen) return null;
+
+  const state = store.getState();
+  const participant = state.currentUser;
+
+  const [category, setCategory] = useState<ActivityCategory>('employment');
+  const [reason, setReason] = useState('');
+  const [destinationName, setDestinationName] = useState('');
+  const [destinationAddress, setDestinationAddress] = useState('');
+  const [appointmentStart, setAppointmentStart] = useState('2026-07-27T09:00');
+  const [appointmentFinish, setAppointmentFinish] = useState('2026-07-27T17:00');
+  const [requestedDepartureTime, setRequestedDepartureTime] = useState('2026-07-27T08:00');
+  const [requestedReturnTime, setRequestedReturnTime] = useState('2026-07-27T18:00');
+  const [transportMethod, setTransportMethod] = useState<'public_transport' | 'walking' | 'approved_vehicle' | 'bicycle' | 'taxi_rideshare'>('public_transport');
+  const [proposedTravelRoute, setProposedTravelRoute] = useState('');
+  const [isRecurring, setIsRecurring] = useState(false);
+  const [providerName, setProviderName] = useState('');
+  const [additionalNotes, setAdditionalNotes] = useState('');
+  const [accessibilityRequirements, setAccessibilityRequirements] = useState('');
+  const [documents, setDocuments] = useState<SupportingDocument[]>([]);
+
+  // Instant admin check simulation state
+  const adminChecksPreview = store.runAdminChecks(
+    participant.id,
+    category,
+    destinationAddress,
+    new Date(appointmentStart).toISOString(),
+    new Date(appointmentFinish).toISOString(),
+    new Date(requestedDepartureTime).toISOString(),
+    new Date(requestedReturnTime).toISOString(),
+    documents.length > 0,
+    isRecurring
+  );
+
+  const handleSimulateFileUpload = () => {
+    const mockDoc: SupportingDocument = {
+      id: `doc_${Date.now()}`,
+      fileName: `Verification_Document_${documents.length + 1}.pdf`,
+      fileSize: '320 KB',
+      fileType: 'application/pdf',
+      uploadedAt: new Date().toISOString(),
+      uploadedBy: participant.name,
+      url: '#',
+    };
+    setDocuments([...documents, mockDoc]);
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+
+    store.createPassRequest({
+      participantId: participant.id,
+      participantName: participant.name,
+      category,
+      reason,
+      destinationName,
+      destinationAddress,
+      destinationLat: -34.9285, // Default Adelaide geocode
+      destinationLng: 138.6007,
+      appointmentStart: new Date(appointmentStart).toISOString(),
+      appointmentFinish: new Date(appointmentFinish).toISOString(),
+      requestedDepartureTime: new Date(requestedDepartureTime).toISOString(),
+      requestedReturnTime: new Date(requestedReturnTime).toISOString(),
+      transportMethod,
+      proposedTravelRoute,
+      isRecurring,
+      providerName,
+      supportingDocuments: documents,
+      additionalNotes,
+      accessibilityRequirements,
+    });
+
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+      <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden my-8">
+        {/* Header */}
+        <div className="bg-slate-900 text-white p-5 flex items-center justify-between border-b border-slate-800">
+          <div>
+            <div className="flex items-center gap-2">
+              <FileCheck2 className="w-5 h-5 text-emerald-400" />
+              <h3 className="font-bold text-lg">Submit New Pass Request</h3>
+            </div>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Request approval for movement outside residence under Home Detention conditions.
+            </p>
+          </div>
+          <button
+            onClick={onClose}
+            className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition-colors"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Form Body */}
+        <form onSubmit={handleSubmit} className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
+          {/* Category & Reason */}
+          <div className="grid md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Activity Category <span className="text-rose-500">*</span>
+              </label>
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value as any)}
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl text-xs p-2.5 font-medium outline-none focus:border-emerald-500"
+                required
+              >
+                <option value="employment">Employment & Roster Shift</option>
+                <option value="job_interview">Job Interview / Job Provider Appointment</option>
+                <option value="education">Education & Study</option>
+                <option value="rehabilitation">Rehabilitation Program / Support Group</option>
+                <option value="medical">Medical & Mental Health Appointment</option>
+                <option value="legal">Legal & Court Appointment</option>
+                <option value="essential_shopping">Essential Shopping</option>
+                <option value="cultural_family">Cultural or Family Responsibilities</option>
+                <option value="other">Other Approved Purpose</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Provider / Contact Person Name
+              </label>
+              <input
+                type="text"
+                value={providerName}
+                onChange={(e) => setProviderName(e.target.value)}
+                placeholder="e.g. WorkReady Services / Dr. Smith"
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl text-xs p-2.5 outline-none focus:border-emerald-500"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Detailed Reason for Pass Request <span className="text-rose-500">*</span>
+            </label>
+            <textarea
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Provide a clear, detailed reason for leaving your approved residence..."
+              className="w-full bg-slate-50 border border-slate-300 rounded-xl text-xs p-2.5 h-20 outline-none focus:border-emerald-500"
+              required
+            />
+          </div>
+
+          {/* Destination */}
+          <div className="grid md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Destination Name <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                value={destinationName}
+                onChange={(e) => setDestinationName(e.target.value)}
+                placeholder="e.g. Building Block Construction Site"
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl text-xs p-2.5 outline-none focus:border-emerald-500"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Full Destination Address <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                value={destinationAddress}
+                onChange={(e) => setDestinationAddress(e.target.value)}
+                placeholder="e.g. 12 Commercial Rd, Port Adelaide SA 5015"
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl text-xs p-2.5 outline-none focus:border-emerald-500"
+                required
+              />
+            </div>
+          </div>
+
+          {/* Times */}
+          <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+            <h4 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+              <Clock className="w-4 h-4 text-emerald-600" />
+              <span>Appointment & Travel Window Times</span>
+            </h4>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600">Appointment Start</label>
+                <input
+                  type="datetime-local"
+                  value={appointmentStart}
+                  onChange={(e) => setAppointmentStart(e.target.value)}
+                  className="w-full bg-white border border-slate-300 rounded-lg text-xs p-2"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600">Appointment Finish</label>
+                <input
+                  type="datetime-local"
+                  value={appointmentFinish}
+                  onChange={(e) => setAppointmentFinish(e.target.value)}
+                  className="w-full bg-white border border-slate-300 rounded-lg text-xs p-2"
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-200">
+              <div>
+                <label className="block text-[11px] font-bold text-emerald-800">Requested Departure Time</label>
+                <input
+                  type="datetime-local"
+                  value={requestedDepartureTime}
+                  onChange={(e) => setRequestedDepartureTime(e.target.value)}
+                  className="w-full bg-emerald-50/60 border border-emerald-300 rounded-lg text-xs p-2 font-bold"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-emerald-800">Requested Return Time</label>
+                <input
+                  type="datetime-local"
+                  value={requestedReturnTime}
+                  onChange={(e) => setRequestedReturnTime(e.target.value)}
+                  className="w-full bg-emerald-50/60 border border-emerald-300 rounded-lg text-xs p-2 font-bold"
+                  required
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Transport Method & Proposed Route */}
+          <div className="grid md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Transport Method</label>
+              <select
+                value={transportMethod}
+                onChange={(e) => setTransportMethod(e.target.value as any)}
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl text-xs p-2.5 font-medium"
+              >
+                <option value="public_transport">Public Transport (Bus / Train / Tram)</option>
+                <option value="walking">Walking</option>
+                <option value="approved_vehicle">Approved Personal Vehicle</option>
+                <option value="bicycle">Bicycle</option>
+                <option value="taxi_rideshare">Rideshare / Taxi</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Proposed Travel Route</label>
+              <input
+                type="text"
+                value={proposedTravelRoute}
+                onChange={(e) => setProposedTravelRoute(e.target.value)}
+                placeholder="e.g. Bus 150 along Prospect Rd to Port Adelaide"
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl text-xs p-2.5 outline-none focus:border-emerald-500"
+              />
+            </div>
+          </div>
+
+          {/* Recurring Option */}
+          <div className="flex items-center gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <input
+              type="checkbox"
+              id="isRecurringCheck"
+              checked={isRecurring}
+              onChange={(e) => setIsRecurring(e.target.checked)}
+              className="w-4 h-4 text-emerald-600 rounded cursor-pointer"
+            />
+            <label htmlFor="isRecurringCheck" className="text-xs font-bold text-slate-800 cursor-pointer">
+              Recurring Pass Request (e.g., Weekly shift / ongoing appointment)
+            </label>
+          </div>
+
+          {/* Supporting Documents Attachment */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <Paperclip className="w-4 h-4 text-slate-500" />
+                <span>Supporting Documents</span>
+              </label>
+              <button
+                type="button"
+                onClick={handleSimulateFileUpload}
+                className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold px-3 py-1 rounded-lg flex items-center gap-1"
+              >
+                <Upload className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Attach File</span>
+              </button>
+            </div>
+
+            {documents.length > 0 ? (
+              <div className="space-y-1">
+                {documents.map((doc) => (
+                  <div key={doc.id} className="bg-slate-50 p-2 rounded-lg text-xs flex items-center justify-between border border-slate-200">
+                    <span className="font-medium text-slate-800">{doc.fileName} ({doc.fileSize})</span>
+                    <span className="text-emerald-700 font-bold text-[10px]">Attached</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-[11px] text-slate-400 italic">No files attached yet. Attach rosters, medical notices, or appointment letters.</div>
+            )}
+          </div>
+
+          {/* Non-Binding Administrative Checks Live Preview */}
+          <div className="bg-slate-900 text-slate-100 p-4 rounded-xl border border-slate-800 space-y-2">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-400">
+                <Sparkles className="w-4 h-4" />
+                <span>Automated Non-Binding Admin Check</span>
+              </div>
+              <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${
+                adminChecksPreview.requiresEscalation ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 'bg-emerald-500/20 text-emerald-300'
+              }`}>
+                {adminChecksPreview.requiresEscalation ? 'Escalation Required' : 'Standard Delegation'}
+              </span>
+            </div>
+
+            <div className="space-y-1 text-xs">
+              {adminChecksPreview.flags.map((flag) => (
+                <div key={flag.id} className="flex items-start gap-2 text-slate-300 text-[11px]">
+                  {flag.passed ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                  ) : (
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                  )}
+                  <span>{flag.message}</span>
+                </div>
+              ))}
+            </div>
+            <p className="text-[10px] text-slate-400 italic pt-1 border-t border-slate-800">
+              * Note: Administrative checks are non-binding recommendations for staff review. No request is automatically declined or considered a breach by automated tools.
+            </p>
+          </div>
+
+          {/* Actions */}
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-900"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-lg flex items-center gap-2 transition-transform active:scale-95"
+            >
+              <Send className="w-4 h-4" />
+              <span>Submit Pass Request</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};

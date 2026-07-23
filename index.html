@@ -1,0 +1,149 @@
+/**
+ * SecureMessagingModule - Encrypted Role-Aware Secure Messaging
+ */
+
+import React, { useState } from 'react';
+import {
+  MessageSquare,
+  Send,
+  Paperclip,
+  CheckCheck,
+  User,
+  Shield,
+  Search,
+  Lock,
+  FileText
+} from 'lucide-react';
+import { store } from '../../services/store';
+
+export const SecureMessagingModule: React.FC = () => {
+  const state = store.getState();
+  const currentUser = state.currentUser;
+  const threads = state.messageThreads;
+  const messages = state.messages;
+
+  const [activeThreadId, setActiveThreadId] = useState(threads[0]?.id || 'th_101');
+  const [messageInput, setMessageInput] = useState('');
+
+  const activeThread = threads.find((t) => t.id === activeThreadId) || threads[0];
+  const activeMessages = messages.filter((m) => m.threadId === activeThreadId);
+
+  const handleSendMessage = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!messageInput.trim()) return;
+
+    store.sendMessage(activeThreadId, currentUser.id, messageInput);
+    setMessageInput('');
+  };
+
+  return (
+    <div className="space-y-6 max-w-6xl mx-auto pb-12">
+      {/* Top Banner */}
+      <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex items-center justify-between">
+        <div>
+          <div className="flex items-center gap-2">
+            <MessageSquare className="w-5 h-5 text-emerald-600" />
+            <h2 className="font-extrabold text-xl text-slate-900">Secure Corrections Messaging</h2>
+          </div>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Auditable end-to-end messaging between Participants, Case Managers, and Authorised Service Providers.
+          </p>
+        </div>
+
+        <span className="bg-emerald-100 text-emerald-900 text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1">
+          <Lock className="w-3.5 h-3.5 text-emerald-600" /> E2E Auditable Channel
+        </span>
+      </div>
+
+      <div className="grid md:grid-cols-3 gap-6 h-[600px] bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+        {/* Threads List Sidebar */}
+        <div className="border-r border-slate-200 bg-slate-50 flex flex-col">
+          <div className="p-3.5 border-b border-slate-200 font-bold text-xs text-slate-700 uppercase tracking-wider">
+            Active Conversation Threads
+          </div>
+
+          <div className="divide-y divide-slate-200 overflow-y-auto flex-1">
+            {threads.map((t) => {
+              const isSelected = t.id === activeThreadId;
+              return (
+                <div
+                  key={t.id}
+                  onClick={() => setActiveThreadId(t.id)}
+                  className={`p-3.5 cursor-pointer transition-colors ${
+                    isSelected ? 'bg-emerald-900 text-white font-bold' : 'hover:bg-slate-100 text-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="truncate max-w-[180px]">{t.subject}</span>
+                    <span className={`text-[10px] ${isSelected ? 'text-emerald-300' : 'text-slate-400'}`}>
+                      {new Date(t.lastMessageAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                  </div>
+                  <p className={`text-xs mt-1 truncate ${isSelected ? 'text-slate-200 font-normal' : 'text-slate-500'}`}>
+                    {t.lastMessageText}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Messages Feed */}
+        <div className="md:col-span-2 flex flex-col justify-between bg-slate-900 text-slate-100">
+          {/* Thread Header */}
+          <div className="p-4 border-b border-slate-800 bg-slate-950 flex items-center justify-between">
+            <div>
+              <h3 className="font-bold text-sm text-white">{activeThread?.subject}</h3>
+              <p className="text-xs text-slate-400">Participant: {activeThread?.participantName}</p>
+            </div>
+            <span className="text-[10px] bg-slate-800 text-slate-300 px-2 py-1 rounded">
+              Audited Communication
+            </span>
+          </div>
+
+          {/* Messages List */}
+          <div className="p-4 space-y-3 overflow-y-auto flex-1">
+            {activeMessages.map((msg) => {
+              const isMe = msg.senderId === currentUser.id;
+              return (
+                <div key={msg.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
+                  <div
+                    className={`max-w-md rounded-2xl p-3 text-xs space-y-1 shadow ${
+                      isMe ? 'bg-emerald-600 text-white rounded-br-none' : 'bg-slate-800 text-slate-100 rounded-bl-none'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-3 text-[10px] text-slate-300">
+                      <strong className="text-white">{msg.senderName} ({msg.senderRole.replace('_', ' ')})</strong>
+                      <span>{new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                    </div>
+                    <p className="leading-relaxed">{msg.content}</p>
+                    <div className="flex items-center justify-end text-[10px] text-slate-300 pt-0.5">
+                      <CheckCheck className="w-3.5 h-3.5 text-emerald-300 ml-1" />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Input Bar */}
+          <form onSubmit={handleSendMessage} className="p-3 border-t border-slate-800 bg-slate-950 flex items-center gap-2">
+            <input
+              type="text"
+              value={messageInput}
+              onChange={(e) => setMessageInput(e.target.value)}
+              placeholder="Type secure official message..."
+              className="w-full bg-slate-900 border border-slate-800 rounded-xl text-xs px-3 py-2.5 text-white outline-none focus:border-emerald-500"
+            />
+            <button
+              type="submit"
+              className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-2.5 rounded-xl shrink-0 flex items-center gap-1 shadow transition-transform active:scale-95"
+            >
+              <Send className="w-4 h-4" /> Send
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+};

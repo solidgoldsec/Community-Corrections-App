@@ -1,0 +1,220 @@
+/**
+ * SystemAdminModule - Architecture, Security Rules, Threat Model & System Config
+ */
+
+import React, { useState } from 'react';
+import {
+  Shield,
+  Code,
+  FileCode,
+  Lock,
+  RefreshCw,
+  Server,
+  Layers,
+  Sparkles,
+  Info,
+  CheckCircle2
+} from 'lucide-react';
+import { store } from '../../services/store';
+
+export const SystemAdminModule: React.FC = () => {
+  const [activeSubTab, setActiveSubTab] = useState<'architecture' | 'firestore_rules' | 'threat_model' | 'cloud_functions'>('architecture');
+
+  const handleResetDemoData = () => {
+    if (window.confirm('Reset all prototype state to initial demonstration dataset?')) {
+      store.resetToDefault();
+      window.location.reload();
+    }
+  };
+
+  const firestoreRulesCode = `// Firebase Firestore Security Rules for CommunityPath
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    function isStaff() {
+      return isAuthenticated() && request.auth.token.role in ['case_manager', 'senior_authoriser', 'monitoring_officer', 'admin'];
+    }
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Participant Profile Rules
+    match /participants/{participantId} {
+      allow read: if isStaff() || isOwner(participantId);
+      allow write: if isStaff();
+    }
+
+    // Pass Requests Rules
+    match /passRequests/{requestId} {
+      allow create: if isAuthenticated() && request.resource.data.participantId == request.auth.uid;
+      allow read: if isStaff() || (isAuthenticated() && resource.data.participantId == request.auth.uid);
+      allow update: if isStaff() && request.resource.data.decidedByStaffId == request.auth.uid;
+    }
+
+    // Immutable Audit Logs (Append-only by server)
+    match /auditLogs/{logId} {
+      allow read: if isAuthenticated() && request.auth.token.role in ['admin', 'auditor'];
+      allow write: if false; // Only Cloud Functions can write audit logs
+    }
+  }
+}`;
+
+  const cloudFunctionsCode = `// Firebase Cloud Function - Non-Binding Admin Checks & Approval Routing
+import * as functions from "firebase-functions";
+import * as admin from "firebase-admin";
+
+export const evaluatePassRequest = functions.firestore
+  .document("passRequests/{requestId}")
+  .onCreate(async (snap, context) => {
+    const data = snap.data();
+
+    // Perform non-binding administrative check flags
+    const requiresEscalation = data.category === "cultural_family" || data.isInterstate === true;
+
+    await snap.ref.update({
+      "adminChecks.evaluatedAt": admin.firestore.FieldValue.serverTimestamp(),
+      "approvalLevel": requiresEscalation ? "exceptional" : "standard",
+      "assignedDecisionMakerId": requiresEscalation ? "usr_sa1" : "usr_cm1"
+    });
+
+    // Dispatch FCM notification to Case Manager
+    await admin.messaging().send({
+      topic: requiresEscalation ? "senior_authorisers" : "case_managers",
+      notification: {
+        title: "New Pass Request Pending Review",
+        body: \`Pass request \${snap.id} submitted for \${data.destinationName}\`
+      }
+    });
+  });`;
+
+  return (
+    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+      {/* Top Banner */}
+      <div className="bg-slate-900 text-white p-5 rounded-2xl shadow-xl border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="bg-emerald-500/20 text-emerald-300 font-bold text-xs uppercase px-2.5 py-1 rounded-full border border-emerald-500/30 flex items-center gap-1.5">
+              <Shield className="w-4 h-4 text-emerald-400" /> Security Architecture & System Config
+            </span>
+          </div>
+          <h2 className="text-xl font-black text-white mt-1">CommunityPath System Administration</h2>
+        </div>
+
+        <button
+          onClick={handleResetDemoData}
+          className="bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow flex items-center gap-2 shrink-0 transition-transform active:scale-95"
+        >
+          <RefreshCw className="w-4 h-4" /> Reset Prototype Seed Data
+        </button>
+      </div>
+
+      {/* Sub Tabs Navigation */}
+      <div className="flex border-b border-slate-200 bg-white rounded-xl p-1 gap-1">
+        <button
+          onClick={() => setActiveSubTab('architecture')}
+          className={`px-4 py-2 text-xs font-bold rounded-lg transition-all ${
+            activeSubTab === 'architecture' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          System Architecture
+        </button>
+        <button
+          onClick={() => setActiveSubTab('firestore_rules')}
+          className={`px-4 py-2 text-xs font-bold rounded-lg transition-all ${
+            activeSubTab === 'firestore_rules' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          Firestore Security Rules
+        </button>
+        <button
+          onClick={() => setActiveSubTab('cloud_functions')}
+          className={`px-4 py-2 text-xs font-bold rounded-lg transition-all ${
+            activeSubTab === 'cloud_functions' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          Cloud Functions Routing
+        </button>
+        <button
+          onClick={() => setActiveSubTab('threat_model')}
+          className={`px-4 py-2 text-xs font-bold rounded-lg transition-all ${
+            activeSubTab === 'threat_model' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          Threat Model & Privacy
+        </button>
+      </div>
+
+      {/* Content Area */}
+      {activeSubTab === 'architecture' && (
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4 shadow-sm text-xs">
+          <h3 className="font-bold text-slate-900 text-base">CommunityPath MVP Architecture Overview</h3>
+          <p className="text-slate-600 leading-relaxed">
+            CommunityPath is designed as a human-controlled workflow application for community corrections orders and home detention management. Key system constraints enforced by architecture:
+          </p>
+
+          <div className="grid md:grid-cols-2 gap-4 pt-2">
+            <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
+              <strong className="text-slate-900 text-sm flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" /> Human Decision Primacy
+              </strong>
+              <p className="text-slate-600 leading-relaxed">
+                Automated background checks flag non-binding admin warnings (e.g., travel buffer length, missing documents). The system NEVER automatically declines pass requests or declares breaches.
+              </p>
+            </div>
+
+            <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
+              <strong className="text-slate-900 text-sm flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" /> Granular Provider Isolation
+              </strong>
+              <p className="text-slate-600 leading-relaxed">
+                Service providers (employers, medical clinics) interact via scoped portals that hide participant location telemetry, case notes, offense history, and unrelated appointments.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeSubTab === 'firestore_rules' && (
+        <div className="bg-slate-900 text-white p-6 rounded-2xl border border-slate-800 space-y-3 font-mono text-xs overflow-x-auto">
+          <div className="flex items-center justify-between text-slate-400 pb-2 border-b border-slate-800">
+            <span>firestore.rules</span>
+            <span>Firebase Security Rules v2</span>
+          </div>
+          <pre>{firestoreRulesCode}</pre>
+        </div>
+      )}
+
+      {activeSubTab === 'cloud_functions' && (
+        <div className="bg-slate-900 text-white p-6 rounded-2xl border border-slate-800 space-y-3 font-mono text-xs overflow-x-auto">
+          <div className="flex items-center justify-between text-slate-400 pb-2 border-b border-slate-800">
+            <span>index.ts (Firebase Cloud Functions)</span>
+            <span>Node.js / TypeScript</span>
+          </div>
+          <pre>{cloudFunctionsCode}</pre>
+        </div>
+      )}
+
+      {activeSubTab === 'threat_model' && (
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4 shadow-sm text-xs">
+          <h3 className="font-bold text-slate-900 text-base">Threat Model & Privacy Assessment</h3>
+          <div className="space-y-3 text-slate-700">
+            <div className="p-3 bg-amber-50 rounded-xl border border-amber-200">
+              <strong className="text-amber-900 block font-bold mb-1">Threat Vector: Insecure Direct Object Reference (IDOR)</strong>
+              <span>Mitigated by Firebase Security Rules validating participant UID matches active session or staff token.</span>
+            </div>
+
+            <div className="p-3 bg-sky-50 rounded-xl border border-sky-200">
+              <strong className="text-sky-900 block font-bold mb-1">Australian Privacy Principles (APP 1-13) Compliance</strong>
+              <span>Purpose-based access logging records reason for every sensitive record view. Data retention policies purge transient location telemetry upon order expiry.</span>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
